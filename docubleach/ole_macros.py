@@ -12,6 +12,9 @@ the same size, leaving every other byte of the file untouched.
 """
 import zlib
 
+from os import remove
+from tempfile import NamedTemporaryFile
+
 from olefile import OleFileIO
 from oletools.ppt_parser import PptParser
 
@@ -87,3 +90,20 @@ def embedded_vba_projects(ole):
 
         if is_vba_project(payload):
             yield storage, payload
+
+
+def bleach_vba_blob(blob):
+    """Replace the macro stream contents of an embedded VBA project with
+    empty bytes, preserving every stream size."""
+    copy = NamedTemporaryFile(suffix=".bin", delete=False)
+    copy.write(blob)
+    copy.close()
+
+    try:
+        with OleFileIO(copy.name, write_mode=True) as ole:
+            macros_found = zero_macro_streams(ole)
+
+        with open(copy.name, "rb") as bleached:
+            return bleached.read(), macros_found
+    finally:
+        remove(copy.name)

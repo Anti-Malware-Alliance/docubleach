@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 from olefile import OleFileIO
 
 from docubleach.ole_macros import (
+    bleach_vba_blob,
     embedded_vba_projects,
     is_vba_project,
     ole_has_macros,
@@ -68,3 +69,33 @@ def test_zero_macro_streams():
             assert zero_macro_streams(ole) is False
     finally:
         remove(copy.name)
+
+
+def test_bleach_vba_blob_zeros_macros():
+    test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
+
+    with OleFileIO(test_file, write_mode=False) as ole:
+        _, blob = next(embedded_vba_projects(ole))
+
+    bleached, macros_found = bleach_vba_blob(blob)
+
+    assert macros_found is True
+    assert len(bleached) == len(blob)
+    assert is_vba_project(bleached) is True
+
+    with OleFileIO(bleached, write_mode=False) as project:
+        assert ole_has_macros(project) is False
+
+
+def test_bleach_vba_blob_is_idempotent():
+    test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
+
+    with OleFileIO(test_file, write_mode=False) as ole:
+        _, blob = next(embedded_vba_projects(ole))
+
+    once, first_found = bleach_vba_blob(blob)
+    twice, second_found = bleach_vba_blob(once)
+
+    assert first_found is True
+    assert second_found is False
+    assert twice == once
