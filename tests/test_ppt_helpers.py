@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from olefile import OleFileIO
 
-from docubleach.ole_macros import (
+from docubleach.bleach import (
     bleach_vba_blob,
     detect_ppt_macros,
     embedded_vba_projects,
@@ -21,8 +21,6 @@ test_dir = "tests/test_files/bff_files/"
 
 
 def test_vba_project_is_stored_in_powerpoint_stream():
-    """Legacy PowerPoint embeds its VBA project as a compressed storage
-    record inside the PowerPoint Document stream."""
     test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
 
     with OleFileIO(test_file, write_mode=False) as ole:
@@ -40,8 +38,6 @@ def test_vba_project_is_stored_in_powerpoint_stream():
 
 
 def test_ole_has_macros_is_false_without_vba_storages():
-    # the macro fixture's own top level has no VBA storages, its project
-    # lives in the embedded compound file instead
     test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
 
     with OleFileIO(test_file, write_mode=False) as ole:

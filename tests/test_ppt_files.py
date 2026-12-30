@@ -18,8 +18,7 @@ from shutil import copyfile
 
 from olefile import OleFileIO
 
-from docubleach.bleach import detect_macros, remove_macros
-from docubleach.ole_macros import embedded_vba_projects, ole_has_macros
+from docubleach.bleach import detect_macros, embedded_vba_projects, ole_has_macros, remove_macros
 
 
 test_dir = "tests/test_files/bff_files/"
