@@ -17,13 +17,17 @@ It is part of a suite of programs developed by the AntiMalware Alliance.
 Visit https://github.com/Anti-Malware-Alliance for more details
 about our organisation and projects.
 """
+import zlib
+
 from argparse import ArgumentParser
 from os import rename, path, remove, listdir
 from os.path import getsize, isdir
-from zipfile import ZipFile
 from shutil import make_archive, rmtree
+from tempfile import NamedTemporaryFile
+from zipfile import ZipFile
 from olefile import OleFileIO
 from oletools.olevba import VBA_Parser
+from oletools.ppt_parser import PptParser
 from xml.etree import ElementTree
 
 ooxml_formats = [
@@ -52,6 +56,7 @@ ooxml_macro_folders = {
 
 bff_formats = [
     "doc",
+    "ppt",
     "xls",
 ]
 
@@ -79,6 +84,8 @@ ooxml_relationship_folders = {
     ],
     "xl": ["/xl/worksheets/_rels"]
 }
+
+PPT_STREAM_NAME = "PowerPoint Document"
 
 FILESIZE_LIMIT = 209715200
 
@@ -108,28 +115,90 @@ def detect_ooxml_hyperlinks(file, notify=False):
     return hyperlinks
 
 
+def macro_streams(ole):
+    streams = []
+
+    for stream in ole.listdir(streams=True):
+        if stream[0] in bff_macro_folders:
+            streams.append(stream)
+
+    return streams
+
+
+def stream_has_content(ole, stream):
+    stream_size = ole.get_size(stream)
+    stream_contents = ole.openstream(stream).read(stream_size)
+
+    return stream_contents != bytes(bytearray(stream_size))
+
+
+def ole_has_macros(ole):
+    for stream in macro_streams(ole):
+        if stream_has_content(ole, stream):
+            return True
+
+    return False
+
+
+def zero_macro_streams(ole):
+    macros_found = False
+
+    for stream in macro_streams(ole):
+        if stream_has_content(ole, stream):
+            stream_size = ole.get_size(stream)
+            ole.write_stream(stream, bytes(bytearray(stream_size)))
+            macros_found = True
+
+    return macros_found
+
+
 def detect_macros(file):
-    if get_file_extension(file) in bff_formats:
+    file_type = get_file_extension(file)
+
+    if file_type == "ppt":
+        return detect_ppt_macros(file)
+
+    if file_type in bff_formats:
         with OleFileIO(file, write_mode=False) as ole:
-            streams = ole.listdir(streams=True)
-            macro_streams = []
+            return ole_has_macros(ole)
 
-            for stream in streams:
-                if stream[0] in bff_macro_folders:
-                    macro_streams.append(stream)
+    return VBA_Parser(file).detect_macros()
 
-            # Check each macro stream to see if it's empty (bleached)
-            for macro_stream in macro_streams:
-                macro_stream_size = ole.get_size(macro_stream)
-                stream_contents = ole.openstream(macro_stream).read(macro_stream_size)
-                stream_bytes = bytes(bytearray(stream_contents))
 
-                if stream_bytes != bytes(bytearray(macro_stream_size)):
+def detect_ppt_macros(file):
+    with OleFileIO(file, write_mode=False) as ole:
+        if ole_has_macros(ole):
+            return True
+
+        for _, blob in embedded_vba_projects(ole):
+            with OleFileIO(blob) as project:
+                if ole_has_macros(project):
                     return True
 
+    return False
+
+
+def is_vba_project(data):
+    # storage records can also hold plain OLE or ActiveX data
+    try:
+        with OleFileIO(data) as project:
+            return len(macro_streams(project)) > 0
+    except Exception:
         return False
-    else:
-        return VBA_Parser(file).detect_macros()
+
+
+def embedded_vba_projects(ole):
+    data = ole.openstream(PPT_STREAM_NAME).read(ole.get_size(PPT_STREAM_NAME))
+
+    for storage in PptParser(ole, fast_fail=False).search_vba_storage():
+        payload = data[storage.data_offset:storage.data_offset + storage.data_size]
+
+        if storage.is_compressed:
+            decompressor = zlib.decompressobj()
+            payload = decompressor.decompress(payload) + decompressor.flush()
+
+        if is_vba_project(payload):
+            yield storage, payload
 
 
 def remove_macros(file, notify=False):
@@ -142,35 +211,67 @@ def remove_macros(file, notify=False):
         rezip_file(file)
 
     if file_type in bff_formats:
-        remove_bff_macros(file, notify)
+        if file_type == "ppt":
+            remove_ppt_macros(file, notify)
+        else:
+            remove_bff_macros(file, notify)
 
 
 def remove_bff_macros(file, notify):
-    file_type = get_file_extension(file)
+    with OleFileIO(file, write_mode=True) as ole:
+        macros_found = zero_macro_streams(ole)
+
+    if notify:
+        if macros_found:
+            print("Macros detected and removed.")
+        else:
+            print("No macros detected.")
+
+
+def bleach_vba_blob(blob):
+    # olefile can only write to the streams of a real file, not to bytes in memory
+    copy = NamedTemporaryFile(suffix=".bin", delete=False)
+    copy.write(blob)
+    copy.close()
+
+    try:
+        with OleFileIO(copy.name, write_mode=True) as ole:
+            macros_found = zero_macro_streams(ole)
+
+        with open(copy.name, "rb") as bleached:
+            return bleached.read(), macros_found
+    finally:
+        remove(copy.name)
+
+
+def remove_ppt_macros(file, notify=False):
     macros_found = False
 
-    if file_type == "doc" or file_type == "xls":
-        with OleFileIO(file, write_mode=True) as ole:
-            streams = ole.listdir(streams=True)
-            macro_streams = []
+    with OleFileIO(file, write_mode=True) as ole:
+        macros_found = zero_macro_streams(ole)
 
-            for stream in streams:
-                if stream[0] in bff_macro_folders:
-                    macro_streams.append(stream)
+        if ole.exists(PPT_STREAM_NAME):
+            data = bytearray(ole.openstream(PPT_STREAM_NAME).read(ole.get_size(PPT_STREAM_NAME)))
 
-            for macro_stream in macro_streams:
-                macro_stream_size = ole.get_size(macro_stream)
-                macro_stream_contents = ole.openstream(macro_stream).read(macro_stream_size)
+            for storage, blob in embedded_vba_projects(ole):
+                bleached, found = bleach_vba_blob(blob)
+                macros_found = macros_found or found
 
-                # Check each macro stream to see if it's already empty (bleached)
-                if macro_stream_contents != bytes(bytearray(macro_stream_size)):
-                    # Replace macro stream contents with empty bytes
-                    ole.write_stream(macro_stream, bytes(bytearray(macro_stream_size)))
-                    macros_found = True
+                if storage.is_compressed:
+                    payload = zlib.compress(bleached)
 
-    if file_type == "ppt":
-        streams = OleFileIO(file).listdir(streams=True)
-        # ppt logic here
+                    if len(payload) > storage.data_size:
+                        raise IOError("bleached project does not fit its storage record")
+
+                    # keep the record length unchanged by padding the
+                    # compressed data with empty bytes
+                    payload = payload + bytes(bytearray(storage.data_size - len(payload)))
+                else:
+                    payload = bleached
+
+                data[storage.data_offset:storage.data_offset + storage.data_size] = payload
+
+            ole.write_stream(PPT_STREAM_NAME, bytes(data))
 
     if notify:
         if macros_found:

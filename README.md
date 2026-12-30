@@ -1,12 +1,11 @@
-![DocuBleach](https://raw.githubusercontent.com/Anti-Malware-Alliance/docubleach/refs/heads/main/docs/images/bleach.jpg)
+![DocuBleach](https://raw.githubusercontent.com/Patterbear/docubleach/refs/heads/main/docs/images/bleach.jpg)
 
 
 # DocuBleach
 
 A command-line tool designed to detect and purge macros from commonly used office document formats (including MS Office Files, PDFs, etc.).
 
-[![Super-Linter](https://github.com/Anti-Malware-Alliance/ms-office-macro-bleach/actions/workflows/pre-commit-actions.yml/badge.svg)](https://github.com/marketplace/actions/super-linter)
-![Unit Tests](https://github.com/Anti-Malware-Alliance/ms-office-macro-bleach/actions/workflows/unit-tests.yml/badge.svg)
+This is a fork of Anti-Malware-Alliance/docubleach. I was the original author and sole developer of the project, but the organisation has since become inactive. This is the canonical and up-to-date place for docubleach. All subsequent packages released on PyPi originate here.
 
 
 ## Supported formats
@@ -20,6 +19,7 @@ A command-line tool designed to detect and purge macros from commonly used offic
 
 ### PowerPoint
 - .pptx: PowerPoint Presentation
+- .ppt: PowerPoint Presentation (1997 - 2007)
 - .pptm: PowerPoint Presentation with Macros
 - .potx: PowerPoint Template
 - .potm: PowerPoint Template with Macros
@@ -34,7 +34,8 @@ A command-line tool designed to detect and purge macros from commonly used offic
 - .xltm: Excel Template with Macros
 
 ## Planned formats
-- .ppt: PowerPoint Presentation (1997 - 2007)
+- .pot: PowerPoint Template (1997 - 2007)
+- .pps: PowerPoint Show (1997 - 2007)
 - .pdf: Portable Document File
 
 
@@ -62,3 +63,10 @@ This package has now been published to [PyPi](https://pypi.org/project/docubleac
 2. ```docubleach <PATH_TO_FILE>```
 
 The optional '-c' flag may be appended to the final command to enable notification if any macros or hyperlinks are detected.
+
+
+## Known behaviour
+
+Bleached 'legacy' files (.doc, .xls and .ppt) keep the empty VBA project shell in place, so MS Office may still show its macro warning when opening them - the project no longer contains any macro code.
+
+Hyperlink detection is not available for .ppt files, so the '-c' flag has no effect on them.
