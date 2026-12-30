@@ -26,6 +26,8 @@ from olefile import OleFileIO
 from oletools.olevba import VBA_Parser
 from xml.etree import ElementTree
 
+from docubleach.ole_macros import detect_ppt_macros, ole_has_macros, zero_macro_streams
+
 ooxml_formats = [
     "docx",
     "docm",
@@ -52,13 +54,8 @@ ooxml_macro_folders = {
 
 bff_formats = [
     "doc",
+    "ppt",
     "xls",
-]
-
-bff_macro_folders = [
-    "VBA",
-    "Macros",
-    "_VBA_PROJECT_CUR",
 ]
 
 ooxml_relationship_folders = {
@@ -109,27 +106,16 @@ def detect_ooxml_hyperlinks(file, notify=False):
 
 
 def detect_macros(file):
-    if get_file_extension(file) in bff_formats:
+    file_type = get_file_extension(file)
+
+    if file_type == "ppt":
+        return detect_ppt_macros(file)
+
+    if file_type in bff_formats:
         with OleFileIO(file, write_mode=False) as ole:
-            streams = ole.listdir(streams=True)
-            macro_streams = []
+            return ole_has_macros(ole)
 
-            for stream in streams:
-                if stream[0] in bff_macro_folders:
-                    macro_streams.append(stream)
-
-            # Check each macro stream to see if it's empty (bleached)
-            for macro_stream in macro_streams:
-                macro_stream_size = ole.get_size(macro_stream)
-                stream_contents = ole.openstream(macro_stream).read(macro_stream_size)
-                stream_bytes = bytes(bytearray(stream_contents))
-
-                if stream_bytes != bytes(bytearray(macro_stream_size)):
-                    return True
-
-        return False
-    else:
-        return VBA_Parser(file).detect_macros()
+    return VBA_Parser(file).detect_macros()
 
 
 def remove_macros(file, notify=False):
@@ -146,31 +132,8 @@ def remove_macros(file, notify=False):
 
 
 def remove_bff_macros(file, notify):
-    file_type = get_file_extension(file)
-    macros_found = False
-
-    if file_type == "doc" or file_type == "xls":
-        with OleFileIO(file, write_mode=True) as ole:
-            streams = ole.listdir(streams=True)
-            macro_streams = []
-
-            for stream in streams:
-                if stream[0] in bff_macro_folders:
-                    macro_streams.append(stream)
-
-            for macro_stream in macro_streams:
-                macro_stream_size = ole.get_size(macro_stream)
-                macro_stream_contents = ole.openstream(macro_stream).read(macro_stream_size)
-
-                # Check each macro stream to see if it's already empty (bleached)
-                if macro_stream_contents != bytes(bytearray(macro_stream_size)):
-                    # Replace macro stream contents with empty bytes
-                    ole.write_stream(macro_stream, bytes(bytearray(macro_stream_size)))
-                    macros_found = True
-
-    if file_type == "ppt":
-        streams = OleFileIO(file).listdir(streams=True)
-        # ppt logic here
+    with OleFileIO(file, write_mode=True) as ole:
+        macros_found = zero_macro_streams(ole)
 
     if notify:
         if macros_found:

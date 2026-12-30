@@ -10,6 +10,7 @@ from olefile import OleFileIO
 
 from docubleach.ole_macros import (
     bleach_vba_blob,
+    detect_ppt_macros,
     embedded_vba_projects,
     is_vba_project,
     ole_has_macros,
@@ -99,3 +100,15 @@ def test_bleach_vba_blob_is_idempotent():
     assert first_found is True
     assert second_found is False
     assert twice == once
+
+
+def test_detect_ppt_macros():
+    test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
+    assert detect_ppt_macros(test_file) is True
+
+
+def test_detect_macros_detects_ppt_files():
+    from docubleach.bleach import detect_macros
+
+    test_file = f"{test_dir}legacy_powerpoint_presentation.ppt"
+    assert detect_macros(test_file) is True

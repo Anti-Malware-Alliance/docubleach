@@ -107,3 +107,18 @@ def bleach_vba_blob(blob):
             return bleached.read(), macros_found
     finally:
         remove(copy.name)
+
+
+def detect_ppt_macros(file):
+    """True if a legacy PowerPoint file still holds macro streams, either
+    in a top-level storage or in an embedded VBA project."""
+    with OleFileIO(file, write_mode=False) as ole:
+        if ole_has_macros(ole):
+            return True
+
+        for _, blob in embedded_vba_projects(ole):
+            with OleFileIO(blob) as project:
+                if ole_has_macros(project):
+                    return True
+
+    return False
