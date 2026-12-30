@@ -1,12 +1,11 @@
-![DocuBleach](https://raw.githubusercontent.com/Anti-Malware-Alliance/docubleach/refs/heads/main/docs/images/bleach.jpg)
+![DocuBleach](https://raw.githubusercontent.com/Patterbear/docubleach/refs/heads/main/docs/images/bleach.jpg)
 
 
 # DocuBleach
 
 A command-line tool designed to detect and purge macros from commonly used office document formats (including MS Office Files, PDFs, etc.).
 
-[![Super-Linter](https://github.com/Anti-Malware-Alliance/ms-office-macro-bleach/actions/workflows/pre-commit-actions.yml/badge.svg)](https://github.com/marketplace/actions/super-linter)
-![Unit Tests](https://github.com/Anti-Malware-Alliance/ms-office-macro-bleach/actions/workflows/unit-tests.yml/badge.svg)
+This is a fork of Anti-Malware-Alliance/docubleach. I was the original author and sole developer of the project, but the organisation has since become inactive. This is the canonical and up-to-date place for docubleach. All subsequent packages released on PyPi originate here.
 
 
 ## Supported formats
