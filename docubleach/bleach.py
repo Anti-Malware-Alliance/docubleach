@@ -26,7 +26,7 @@ from olefile import OleFileIO
 from oletools.olevba import VBA_Parser
 from xml.etree import ElementTree
 
-from docubleach.ole_macros import detect_ppt_macros, ole_has_macros, zero_macro_streams
+from docubleach.ole_macros import detect_ppt_macros, ole_has_macros, remove_ppt_macros, zero_macro_streams
 
 ooxml_formats = [
     "docx",
@@ -128,7 +128,10 @@ def remove_macros(file, notify=False):
         rezip_file(file)
 
     if file_type in bff_formats:
-        remove_bff_macros(file, notify)
+        if file_type == "ppt":
+            remove_ppt_macros(file, notify)
+        else:
+            remove_bff_macros(file, notify)
 
 
 def remove_bff_macros(file, notify):

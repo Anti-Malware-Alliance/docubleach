@@ -122,3 +122,41 @@ def detect_ppt_macros(file):
                     return True
 
     return False
+
+
+def remove_ppt_macros(file, notify=False):
+    """Replace the macro stream contents of every VBA project embedded in
+    a legacy PowerPoint file, in place."""
+    macros_found = False
+
+    with OleFileIO(file, write_mode=True) as ole:
+        macros_found = zero_macro_streams(ole)
+
+        if ole.exists(PPT_STREAM_NAME):
+            data = bytearray(ole.openstream(PPT_STREAM_NAME).read(ole.get_size(PPT_STREAM_NAME)))
+
+            for storage, blob in embedded_vba_projects(ole):
+                bleached, found = bleach_vba_blob(blob)
+                macros_found = macros_found or found
+
+                if storage.is_compressed:
+                    payload = zlib.compress(bleached)
+
+                    if len(payload) > storage.data_size:
+                        raise IOError("bleached project does not fit its storage record")
+
+                    # keep the record length unchanged by padding the
+                    # compressed data with empty bytes
+                    payload = payload + bytes(bytearray(storage.data_size - len(payload)))
+                else:
+                    payload = bleached
+
+                data[storage.data_offset:storage.data_offset + storage.data_size] = payload
+
+            ole.write_stream(PPT_STREAM_NAME, bytes(data))
+
+    if notify:
+        if macros_found:
+            print("Macros detected and removed.")
+        else:
+            print("No macros detected.")
